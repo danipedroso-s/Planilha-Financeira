@@ -8,6 +8,9 @@
     <title>Planilha Financeira - Santtiago</title>
     <link rel="stylesheet" href="/styles.css">
     <link rel="stylesheet" href="/income-breakdown.css">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="/config.js" defer></script>
+    <script src="/sheets.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -19,9 +22,16 @@
             <label>Ano<select id="yearFilter" aria-label="Filtrar por ano"></select></label>
             <label>Mês<select id="monthFilter" aria-label="Filtrar por mês"></select></label>
             <div class="refresh-area"><button id="refreshButton" class="refresh-button" type="button" disabled><span aria-hidden="true">↻</span> Atualizar</button><span id="refreshStatus" class="refresh-status" role="status" aria-live="polite"></span></div>
+            <button id="logoutButton" class="refresh-button logout-button" type="button" hidden>Sair</button>
           </div>
         </section>
-        <section id="loading" class="notice">Carregando sua base financeira…</section>
+        <section id="login" class="login-card" aria-labelledby="loginTitle">
+          <h2 id="loginTitle">Entre para ver suas finanças</h2>
+          <p>Use a conta Google com quem a planilha foi compartilhada. O acesso é só de leitura: nada é alterado na planilha nem salvo neste navegador.</p>
+          <button id="loginButton" class="login-button" type="button">Entrar com Google</button>
+          <p id="loginError" class="login-error" role="alert" hidden></p>
+        </section>
+        <section id="loading" class="notice" hidden>Carregando sua base financeira…</section>
         <section id="error" class="notice notice-error" hidden role="alert"></section>
         <div id="dashboard" hidden>
           <section class="kpi-grid" aria-label="Resumo do período">

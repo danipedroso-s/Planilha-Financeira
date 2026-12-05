@@ -354,16 +354,52 @@ function render(){
   const filtered=selectedRows();
   renderSummary(filtered);renderPaydaySummary(filtered);renderMonthlyChart();renderCategories(filtered);renderAnnualCategories();renderTransactions(filtered);
 }
+function sheetDate(value){
+  if(value===""||value==null)return "";
+  if(typeof value==="number")return new Date(Date.UTC(1899,11,30)+value*86400000).toISOString().slice(0,10);
+  const match=String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return match?match[3]+"-"+match[2].padStart(2,"0")+"-"+match[1].padStart(2,"0"):String(value);
+}
+function sheetNumber(value){
+  if(typeof value==="number")return value;
+  const text=String(value??"").replace(/[R$\s]/g,"");
+  if(!text)return 0;
+  const normalized=text.includes(",")?text.replace(/\./g,"").replace(",","."):text;
+  const number=Number(normalized);
+  return Number.isFinite(number)?number:0;
+}
+function parseSheetRows(values){
+  const header=(values[0]||[]).map((value)=>String(value||"").trim().toLocaleLowerCase("pt-BR"));
+  const fallback=["ano","mês","natureza","descrição","categoria","valor planejado","vencimento","pagar com salário","pago/recebido em","fonte de renda","situação"];
+  const columns=header.length>=11?header:fallback;
+  const at=(name)=>columns.indexOf(name);
+  return values.slice(1).filter((row)=>row&&row.some((value)=>value!==""&&value!=null)).map((row)=>({
+    year:Number(row[at("ano")]||0),
+    month:String(row[at("mês")]||"").trim(),
+    nature:String(row[at("natureza")]||"").trim(),
+    description:String(row[at("descrição")]||"").trim(),
+    category:String(row[at("categoria")]||"").trim(),
+    plannedValue:sheetNumber(row[at("valor planejado")]),
+    dueDate:sheetDate(row[at("vencimento")]),
+    paycheckDay:String(row[at("pagar com salário")]||"").trim(),
+    paidDate:sheetDate(row[at("pago/recebido em")]),
+    incomeSource:String(row[at("fonte de renda")]||"").trim(),
+    status:String(row[at("situação")]||"").trim(),
+  })).filter((row)=>row.description&&row.year);
+}
+function showLogin(message=""){
+  rows=[];
+  byId("dashboard").hidden=true;byId("loading").hidden=true;byId("error").hidden=true;
+  byId("refreshButton").disabled=true;byId("logoutButton").hidden=true;
+  byId("login").hidden=false;
+  const loginError=byId("loginError");loginError.textContent=message;loginError.hidden=!message;
+}
 async function loadFinance(forceRefresh=false){
   const button=byId("refreshButton"),status=byId("refreshStatus");
-  if(forceRefresh){button.disabled=true;status.textContent="Atualizando…"}
+  button.disabled=true;
+  if(forceRefresh)status.textContent="Atualizando…";
   try{
-    const endpoint=new URL("/api/finance",window.location.origin);
-    if(forceRefresh){endpoint.searchParams.set("refresh","1");endpoint.searchParams.set("_",String(Date.now()))}
-    const response=await fetch(endpoint,{cache:"no-store",headers:{Accept:"application/json","Cache-Control":"no-cache, no-store","Pragma":"no-cache"}});
-    const result=await response.json();
-    if(!response.ok)throw new Error(result.error||"Não foi possível carregar a base.");
-    const refreshedRows=result.rows||[];
+    const refreshedRows=parseSheetRows(await window.Sheets.load());
     if(!refreshedRows.length)throw new Error("A aba Base financeira não tem lançamentos preenchidos.");
     const previousYear=selectedYear,previousMonth=byId("monthFilter").value;
     rows=refreshedRows;
@@ -373,21 +409,29 @@ async function loadFinance(forceRefresh=false){
     const months=["Todos",...MONTHS];
     const monthSelection=months.includes(previousMonth)?previousMonth:preferredMonth(selectedYear);
     setOptions(byId("monthFilter"),months,monthSelection);
-    const updatedAt=result.updatedAt?new Date(result.updatedAt):null;
-    const validUpdatedAt=updatedAt&&!Number.isNaN(updatedAt.getTime());
-    byId("updatedAt").textContent=validUpdatedAt
-      ?new Intl.DateTimeFormat("pt-BR",{dateStyle:"medium",timeStyle:"short"}).format(updatedAt)
-      :"Prévia local";
-    byId("loading").hidden=true;byId("error").hidden=true;byId("dashboard").hidden=false;render();
-    if(forceRefresh){
-      status.textContent=result.source==="local-snapshot"
-        ?"Prévia local: cópia da planilha. Atualização direta exige OAuth no servidor."
-        :(validUpdatedAt?"Planilha atualizada às "+new Intl.DateTimeFormat("pt-BR",{timeStyle:"short"}).format(updatedAt)+".":"Dados atualizados.");
-    }
+    const updatedAt=new Date();
+    byId("updatedAt").textContent=new Intl.DateTimeFormat("pt-BR",{dateStyle:"medium",timeStyle:"short"}).format(updatedAt);
+    byId("login").hidden=true;byId("loading").hidden=true;byId("error").hidden=true;byId("dashboard").hidden=false;byId("logoutButton").hidden=false;render();
+    if(forceRefresh)status.textContent="Planilha atualizada às "+new Intl.DateTimeFormat("pt-BR",{timeStyle:"short"}).format(updatedAt)+".";
   }catch(error){
-    if(forceRefresh){status.textContent="Não foi possível atualizar a planilha. Os dados anteriores continuam visíveis."}
-    else{byId("loading").hidden=true;byId("error").textContent=error.message||"Não foi possível carregar o dashboard.";byId("error").hidden=false}
-  }finally{button.disabled=false}
+    if(forceRefresh&&rows.length){status.textContent="Não foi possível atualizar: "+(error.message||"tente novamente.")+" Os dados anteriores continuam visíveis."}
+    else{window.Sheets.disconnect();showLogin(error.message||"Não foi possível carregar o dashboard.")}
+  }finally{button.disabled=!rows.length}
+}
+async function login(){
+  const button=byId("loginButton");
+  button.disabled=true;byId("loginError").hidden=true;
+  try{
+    await window.Sheets.connect();
+    byId("login").hidden=true;byId("loading").hidden=false;
+    await loadFinance(false);
+  }catch(error){showLogin(error.message||"Não foi possível entrar.")}
+  finally{button.disabled=false}
+}
+function logout(){
+  window.Sheets.disconnect();selectedStatuses.clear();byId("refreshStatus").textContent="";
+  byId("transactions").replaceChildren();
+  showLogin("");
 }
 byId("yearFilter").addEventListener("change",(event)=>{selectedYear=event.target.value;setOptions(byId("monthFilter"),["Todos",...MONTHS],preferredMonth(selectedYear));render()});
 byId("monthFilter").addEventListener("change",render);
@@ -409,4 +453,6 @@ byId("transactionsToggle").addEventListener("click",()=>{
   byId("transactionsToggleLabel").textContent=expanded?"Mostrar":"Ocultar";
   byId("transactionsToggleIcon").textContent=expanded?"⌄":"⌃";
 });
-loadFinance(false);
+byId("loginButton").addEventListener("click",login);
+byId("logoutButton").addEventListener("click",logout);
+showLogin("");

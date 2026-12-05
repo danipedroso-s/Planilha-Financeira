@@ -1,38 +1,34 @@
-# Dashboard financeiro
+# Planilha Financeira - Santtiago
 
-App web sem dependências de terceiros em tempo de execução. O navegador lê os dados pelo próprio backend. A planilha, os tokens OAuth e a senha não são gravados no código.
+Dashboard financeiro que lê a aba **Base financeira** de uma planilha privada do Google Sheets. HTML, CSS e JavaScript puros, sem servidor, sem dependências e sem etapa de compilação.
 
-## Executar localmente
+## Como o acesso funciona
 
-1. Instale Node.js 20 ou superior.
-2. Copie o arquivo .env.example para .env e preencha os valores.
-3. Configure uma conta Google OAuth com o escopo somente de leitura https://www.googleapis.com/auth/spreadsheets.readonly. O backend precisa de GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e GOOGLE_REFRESH_TOKEN. Para o fluxo OAuth e renovação do token, consulte https://developers.google.com/identity/protocols/oauth2/web-server.
-4. Defina DASHBOARD_USER e uma senha forte em DASHBOARD_PASSWORD.
-5. Informe o ID da planilha em SPREADSHEET_ID.
-6. Execute node server.mjs nesta pasta e abra http://localhost:3000.
+- O site é público, mas **não contém nenhum dado**. Quem abre o link vê só a tela de login.
+- A pessoa clica em **Entrar com Google** e o navegador lê a planilha direto do Google, com a conta dela.
+- Só aparecem dados para contas com quem a planilha está **compartilhada no Google Drive**. Para tirar o acesso de alguém, basta remover a pessoa do compartilhamento.
+- Enquanto o app OAuth estiver em modo de **teste** no Google Cloud, só os e-mails cadastrados como usuários de teste conseguem entrar (camada extra).
+- Somente leitura (`spreadsheets.readonly`). Nada é gravado na planilha e nenhum token ou lançamento é salvo no navegador. Ao clicar em **Sair**, a autorização é revogada.
 
-O servidor lê Base financeira!A4:K504 pelo endpoint https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/get. A planilha deve permanecer privada e estar acessível à conta Google autorizada.
+## Configuração
 
-## Publicar na Vercel
+`public/config.js` guarda os IDs públicos: o `clientId` OAuth, o ID da planilha e o ID da aba (`sheetId`). O ID da aba continua valendo se ela for renomeada. Nunca coloque client secret, tokens ou senhas no repositório.
 
-O projeto usa os arquivos estáticos de `public/` e a função Node.js `api/finance.mjs`. `vercel.json` define a pasta publicada e os cabeçalhos de segurança. O endpoint lê `Base financeira!A4:K504` da planilha privada; `?refresh=1` força uma nova leitura em vez de usar o cache de até 60 segundos.
+O dashboard lê a partir da linha 4 (cabeçalho `Ano, Mês, Natureza, Descrição, Categoria, Valor planejado, Vencimento, Pagar com salário, Pago/recebido em, Fonte de renda, Situação`) até a coluna M.
 
-1. Importe o repositório Git na Vercel. Como a aplicação está dentro de `dashboard-web`, defina essa pasta como **Root Directory**.
-2. Deixe **Framework Preset** como **Other**, sem comando de build; a saída estática é `public/`.
-3. Antes de disponibilizar qualquer URL, em **Settings → Deployment Protection**, proteja **All Deployments** com **Vercel Authentication**. Isso mantém as prévias, a produção e a API acessíveis apenas a quem tiver acesso ao projeto.
-4. Em **Settings → Environment Variables**, cadastre para Preview e Production: `SPREADSHEET_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REFRESH_TOKEN`. Marque os valores de credenciais como **Sensitive**. Use um OAuth com escopo somente de leitura e garanta que a conta autorizada tenha acesso à planilha.
-5. Gere uma prévia protegida, confira os dados e teste **Atualizar**. Depois, publique a branch de produção mantendo a proteção ativa.
+## Publicar (Vercel)
 
-O backend renova o token Google quando necessário e mantém os dados em memória por até 60 segundos. A aplicação não altera a planilha e não grava lançamentos no navegador. Nunca envie `.env`, `private-data.json`, tokens, senhas ou dados financeiros ao repositório. A cópia local `private-data.json` serve apenas para a prévia offline; ela não é usada pela função da Vercel.
+1. Importe o repositório na Vercel com **Framework Preset: Other**, sem comando de build. A saída é `public/` (definida em `vercel.json`).
+2. Em **Settings → Deployment Protection**, deixe a proteção da Vercel **desligada para Production**. Quem controla o acesso agora é o login Google.
+3. Em **Settings → Environment Variables**, apague as variáveis antigas (`GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` etc.). Elas não são mais usadas.
+4. No **Google Cloud → APIs e serviços → Credenciais**, abra o cliente OAuth de `config.js` e adicione o endereço do site em **Origens JavaScript autorizadas** (por exemplo `https://planilha-financeira.vercel.app`). Para testar localmente, inclua também `http://localhost:8080`.
+5. Em **Tela de consentimento OAuth / Público**, cadastre como usuários de teste os e-mails Google que podem entrar.
+6. Confira se a **Google Sheets API** está ativada no mesmo projeto do Google Cloud.
 
-O servidor `server.mjs` usa `DASHBOARD_USER` e `DASHBOARD_PASSWORD` para a autenticação Basic local. Na Vercel, proteja o projeto inteiro com Vercel Authentication, inclusive a API.
+## Testar localmente
 
-| Variável | Uso |
-| --- | --- |
-| PORT | Porta do servidor local; padrão 3000. |
-| DASHBOARD_USER | Usuário de acesso ao servidor local. |
-| DASHBOARD_PASSWORD | Senha do servidor local. |
-| SPREADSHEET_ID | ID da planilha Google. |
-| GOOGLE_CLIENT_ID | ID OAuth do backend. |
-| GOOGLE_CLIENT_SECRET | Segredo OAuth do backend. |
-| GOOGLE_REFRESH_TOKEN | Token de atualização OAuth com permissão de leitura da planilha. |
+```bash
+npx serve public -l 8080
+```
+
+Abra `http://localhost:8080` (o endereço precisa estar nas origens autorizadas do OAuth).
