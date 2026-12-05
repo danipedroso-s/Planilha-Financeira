@@ -61,7 +61,8 @@ function setOptions(select,items,selected){
 }
 function preferredMonth(year){
   const available=new Set(rows.filter((row)=>row.year===Number(year)).map((row)=>row.month));
-  const current=MONTHS[new Date().getMonth()];
+  const today=new Date(),current=MONTHS[today.getMonth()];
+  if(Number(year)===today.getFullYear())return current;
   return available.has(current)?current:[...MONTHS].reverse().find((month)=>available.has(month))||"Todos";
 }
 function renderSummary(items){
@@ -403,11 +404,12 @@ async function loadFinance(forceRefresh=false){
     if(!refreshedRows.length)throw new Error("A aba Base financeira não tem lançamentos preenchidos.");
     const previousYear=selectedYear,previousMonth=byId("monthFilter").value;
     rows=refreshedRows;
-    const years=[...new Set(rows.map((row)=>row.year).filter(Boolean))].sort((a,b)=>b-a).map(String);
-    selectedYear=years.includes(previousYear)?previousYear:years[0];
+    const today=new Date(),currentYear=String(today.getFullYear());
+    const years=[...new Set([...rows.map((row)=>row.year).filter(Boolean),today.getFullYear()])].sort((a,b)=>b-a).map(String);
+    selectedYear=forceRefresh&&years.includes(previousYear)?previousYear:currentYear;
     setOptions(byId("yearFilter"),years,selectedYear);
     const months=["Todos",...MONTHS];
-    const monthSelection=months.includes(previousMonth)?previousMonth:preferredMonth(selectedYear);
+    const monthSelection=forceRefresh&&months.includes(previousMonth)?previousMonth:preferredMonth(selectedYear);
     setOptions(byId("monthFilter"),months,monthSelection);
     const updatedAt=new Date();
     byId("updatedAt").textContent=new Intl.DateTimeFormat("pt-BR",{dateStyle:"medium",timeStyle:"short"}).format(updatedAt);
